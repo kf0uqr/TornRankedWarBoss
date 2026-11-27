@@ -78,9 +78,26 @@ def get_display_case_quantities() -> dict[int, int]:
     if not key:
         return {}
     quantities: dict[int, int] = {}
-    for entry in TornClient([key]).user_display_case():
+    for entry in _iter_display_entries(TornClient([key]).user_display_case()):
         quantities[entry["ID"]] = quantities.get(entry["ID"], 0) + entry["quantity"]
     return quantities
+
+
+def _iter_display_entries(node):
+    """Yields every {"ID": ..., "quantity": ...} dict found anywhere in the
+    selection's payload. Torn has returned this as a plain list of items,
+    but also as a dict wrapping them (keyed by id, or nested under another
+    key) - walking the structure instead of assuming one shape means a
+    different layout can't crash the whole war view."""
+    if isinstance(node, dict):
+        if "ID" in node and "quantity" in node:
+            yield node
+            return
+        node = node.values()
+    if isinstance(node, (list, tuple)) or hasattr(node, "__iter__") and not isinstance(node, (str, bytes)):
+        for child in node:
+            if isinstance(child, (dict, list, tuple)):
+                yield from _iter_display_entries(child)
 
 
 def compute_restock(client: TornClient, targets: list[dict]) -> dict:

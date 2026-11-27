@@ -1,3 +1,4 @@
+import logging
 import time
 
 import httpx
@@ -207,6 +208,9 @@ def get_war(war_id: int, session: dict = Depends(require_session)):
             # reaching Torn (rate limit, network, bad key) must never take the
             # whole war view down with a 500.
             armory_error = getattr(exc, "detail", None) or getattr(exc, "message", None) or str(exc)
+        except Exception as exc:  # noqa: BLE001 - optional estimate; never worth a 500 on this page
+            logging.exception("Armory restock estimate failed")
+            armory_error = f"Armory estimate failed: {exc}"
 
         member_rows = conn.execute(
             "SELECT * FROM war_members WHERE war_id = ? ORDER BY name", (war_id,)
