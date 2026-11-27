@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from backend import armory, db, ffscouter, payout, stats, sync
 from backend.deps import client_for_session, require_client, require_faction_id, require_leadership, require_session, torn_error_to_http
-from backend.torn_api import TornAPIError, TornClient
+from backend.torn_api import TornAPIError, TornClient, TornRateLimitError
 
 router = APIRouter(prefix="/api/wars", tags=["wars"], dependencies=[Depends(require_leadership)])
 
@@ -202,8 +202,11 @@ def get_war(war_id: int, session: dict = Depends(require_session)):
                 armory_line["detail"] = restock["lines"]
             finally:
                 client.close()
-        except (HTTPException, TornAPIError) as exc:
-            armory_error = getattr(exc, "detail", None) or getattr(exc, "message", str(exc))
+        except (HTTPException, TornAPIError, TornRateLimitError, httpx.HTTPError) as exc:
+            # The restock estimate is a nice-to-have on this page - any failure
+            # reaching Torn (rate limit, network, bad key) must never take the
+            # whole war view down with a 500.
+            armory_error = getattr(exc, "detail", None) or getattr(exc, "message", None) or str(exc)
 
         member_rows = conn.execute(
             "SELECT * FROM war_members WHERE war_id = ? ORDER BY name", (war_id,)
